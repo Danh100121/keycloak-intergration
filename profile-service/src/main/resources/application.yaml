@@ -1,0 +1,16 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /profile
+
+spring:
+  application:
+    name: profile-service
+  data:
+    mongodb:
+      uri: mongodb://root:root@localhost:27017/profile-service?authSource=admin
+
+idp:
+    url: http://localhost:8180
+    client-id: steve_app
+    client-secret: 4HwTUWu3BjtnJif52M1XYv3l0zZZ0lEZ
