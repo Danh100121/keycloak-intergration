@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import com.danhpt.profile.dto.identity.Credential;
@@ -11,6 +12,8 @@ import com.danhpt.profile.dto.identity.TokenExchangeParam;
 import com.danhpt.profile.dto.identity.UserCreationParam;
 import com.danhpt.profile.dto.request.RegistrationRequest;
 import com.danhpt.profile.dto.response.ProfileResponse;
+import com.danhpt.profile.exception.AppException;
+import com.danhpt.profile.exception.ErrorCode;
 import com.danhpt.profile.exception.ErrorNormalizer;
 import com.danhpt.profile.mapper.ProfileMapper;
 import com.danhpt.profile.repository.IdentityClient;
@@ -40,6 +43,16 @@ public class ProfileService {
     @Value("${idp.client-secret}")
     @NonFinal
     String clientSecret;
+
+    public ProfileResponse getMyProfile() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        var userId = authentication.getName();
+
+        var profile = profileRepository
+                .findByUserId(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USERNAME_NOT_EXISTED));
+        return profileMapper.toProfileResponse(profile);
+    }
 
     public List<ProfileResponse> getAllProfiles() {
         var profiles = profileRepository.findAll();
