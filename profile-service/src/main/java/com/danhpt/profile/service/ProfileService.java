@@ -11,10 +11,12 @@ import com.danhpt.profile.dto.identity.TokenExchangeParam;
 import com.danhpt.profile.dto.identity.UserCreationParam;
 import com.danhpt.profile.dto.request.RegistrationRequest;
 import com.danhpt.profile.dto.response.ProfileResponse;
+import com.danhpt.profile.exception.ErrorNormalizer;
 import com.danhpt.profile.mapper.ProfileMapper;
 import com.danhpt.profile.repository.IdentityClient;
 import com.danhpt.profile.repository.ProfileRepository;
 
+import feign.FeignException;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -29,6 +31,7 @@ public class ProfileService {
     ProfileRepository profileRepository;
     ProfileMapper profileMapper;
     IdentityClient identityClient;
+    ErrorNormalizer errorNormalizer;
 
     @Value("${idp.client-id}")
     @NonFinal
@@ -44,44 +47,48 @@ public class ProfileService {
     }
 
     public ProfileResponse register(RegistrationRequest request) {
-        // Create account in Keycloak
-        // Exchange client token
-        var token = identityClient.exchangeToken(TokenExchangeParam.builder()
-                .grant_type("client_credentials")
-                .client_id(clientId)
-                .client_secret(clientSecret)
-                .scope("openid")
-                .build());
+        try {
+            // Create account in Keycloak
+            // Exchange client token
+            var token = identityClient.exchangeToken(TokenExchangeParam.builder()
+                    .grant_type("client_credentials")
+                    .client_id(clientId)
+                    .client_secret(clientSecret)
+                    .scope("openid")
+                    .build());
 
-        log.info("Token: {}", token);
+            log.info("Token: {}", token);
 
-        // Create user with client token and give info
-        var creationResponse = identityClient.createUser(
-                "Bearer " + token.getAccessToken(),
-                UserCreationParam.builder()
-                        .username(request.getUsername())
-                        .firstName(request.getFirstName())
-                        .lastName(request.getLastName())
-                        .email(request.getEmail())
-                        .enabled(true)
-                        .emailVerified(false)
-                        .credentials(List.of(Credential.builder()
-                                .type("password")
-                                .temporary(false)
-                                .value(request.getPassword())
-                                .build()))
-                        .build());
+            // Create user with client token and give info
+            var creationResponse = identityClient.createUser(
+                    "Bearer " + token.getAccessToken(),
+                    UserCreationParam.builder()
+                            .username(request.getUsername())
+                            .firstName(request.getFirstName())
+                            .lastName(request.getLastName())
+                            .email(request.getEmail())
+                            .enabled(true)
+                            .emailVerified(false)
+                            .credentials(List.of(Credential.builder()
+                                    .type("password")
+                                    .temporary(false)
+                                    .value(request.getPassword())
+                                    .build()))
+                            .build());
 
-        // Get userId of keyCloak account
-        String userId = extractUserIdFromCreationResponse(creationResponse);
-        log.info("UserId: {}", userId);
+            // Get userId of keyCloak account
+            String userId = extractUserIdFromCreationResponse(creationResponse);
+            log.info("UserId: {}", userId);
 
-        var profile = profileMapper.toProfile(request);
-        profile.setUserId(userId);
+            var profile = profileMapper.toProfile(request);
+            profile.setUserId(userId);
 
-        profile = profileRepository.save(profile);
+            profile = profileRepository.save(profile);
 
-        return profileMapper.toProfileResponse(profile);
+            return profileMapper.toProfileResponse(profile);
+        } catch (FeignException exception) {
+            throw errorNormalizer.handleKeyCloakException(exception);
+        }
     }
 
     private String extractUserIdFromCreationResponse(ResponseEntity<?> response) {
